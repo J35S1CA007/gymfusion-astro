@@ -92,5 +92,6 @@
         "FormSignatureCoordinator"
       ]
     }
-  ]
+  ],
+  "keep_vars": true
 }

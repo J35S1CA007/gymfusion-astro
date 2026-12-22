@@ -9,5 +9,6 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api/tester/*"],
     "not_found_handling": "404-page"
-  }
+  },
+  "keep_vars": true
 }

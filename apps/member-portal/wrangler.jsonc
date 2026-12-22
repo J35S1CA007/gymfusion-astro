@@ -8,5 +8,6 @@
 	},
 	"vars": {
 		"MEMBER_LOGIN_SERVICE_URL": "https://portal.gymfusion.com.au"
-	}
+	},
+	"keep_vars": true
 }
