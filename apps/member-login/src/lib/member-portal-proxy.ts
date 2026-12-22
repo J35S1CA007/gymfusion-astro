@@ -4,11 +4,13 @@ export interface MemberPortalService {
 
 const PORTAL_PATHS = ["/dashboard", "/submissions", "/profile", "/account", "/help", "/eoi", "/supporting-evidence"];
 const PORTAL_API_PREFIXES = ["/api/rfm-"];
+const PORTAL_API_PATHS = ["/api/eoi/part-2"];
 const PORTAL_ASSET_PREFIXES = ["/__portal_assets/", "/__portal_fonts/", "/__portal_uploads/"];
 
 export function isMemberPortalPath(pathname: string): boolean {
   return PORTAL_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
     || PORTAL_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+    || PORTAL_API_PATHS.includes(pathname)
     || PORTAL_ASSET_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 

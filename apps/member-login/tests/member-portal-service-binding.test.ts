@@ -8,10 +8,11 @@ const request = (path: string, init?: RequestInit) => new Request(`${portalURL}$
 const response = (status: number, headers?: HeadersInit, body?: BodyInit | null) => new Response(body, { status, headers });
 
 test("recognized Portal routes, including the RFM prefix, use the service binding path", () => {
-  for (const path of ["/dashboard", "/eoi/part-2", "/__portal_assets/_astro/app.js", "/api/rfm-part2", "/api/rfm-part4"]) {
+  for (const path of ["/dashboard", "/eoi/part-2", "/__portal_assets/_astro/app.js", "/api/eoi/part-2", "/api/rfm-part2", "/api/rfm-part4"]) {
     assert.equal(isMemberPortalPath(path), true, path);
   }
   assert.equal(isMemberPortalPath("/api/auth/login"), false);
+  assert.equal(isMemberPortalPath("/api/eoi/part-2/extra"), false);
   assert.equal(isMemberPortalPath("/dashboardx"), false);
 });
 

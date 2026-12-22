@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { handleTesterRunClaims, TESTER_RUN_CLAIMS_PATH, TESTER_RUN_CLAIMS_REQUEST_DOMAIN, TESTER_RUN_CLAIMS_RESPONSE_DOMAIN,
-  TESTER_RUN_DIAGNOSTIC_REQUEST_DOMAIN, TESTER_RUN_DIAGNOSTIC_RESPONSE_DOMAIN } from "../src/lib/pre-release-tester-run-claims-handler.ts";
+import { handleTesterRunClaims, TESTER_RUN_CLAIMS_PATH, TESTER_RUN_CLAIMS_REQUEST_DOMAIN, TESTER_RUN_CLAIMS_RESPONSE_DOMAIN } from "../src/lib/pre-release-tester-run-claims-handler.ts";
+import { handleTesterRunSignatureCheck, TESTER_RUN_SIGNATURE_CHECK_PATH, TESTER_RUN_SIGNATURE_CHECK_REQUEST_DOMAIN,
+  TESTER_RUN_SIGNATURE_CHECK_RESPONSE_DOMAIN } from "../src/lib/pre-release-tester-run-signature-check-handler.ts";
 import { createTesterRunClaimsClient } from "../../../../wix/src/backend/c0TesterRunClaimsClient.js";
 import { createStaffTesterControl } from "../../../../wix/src/public/staffTesterControl.js";
 import { issueTesterRun } from "../../../../wix/src/backend/c0PreReleaseTesterRunCore.js";
@@ -45,6 +46,14 @@ function signedRequest(body: string, nonce: string, timestamp = String(NOW), dom
     headers: { "X-GF-Timestamp": timestamp, "X-GF-Nonce": nonce, "X-GF-Body-SHA256": bodyHash, "X-GF-Signature": hmac(canonical) } });
 }
 
+function signedDiagnosticRequest(body: string, nonce: string, timestamp = String(NOW), secret = SECRET, host = "portal.gymfusion.com.au") {
+  const bodyHash = sha256(body);
+  const canonical = [TESTER_RUN_SIGNATURE_CHECK_REQUEST_DOMAIN, "POST", TESTER_RUN_SIGNATURE_CHECK_PATH, timestamp, nonce, bodyHash].join("\n");
+  return new Request("https://" + host + TESTER_RUN_SIGNATURE_CHECK_PATH, { method: "POST", body,
+    headers: { "X-GF-Timestamp": timestamp, "X-GF-Nonce": nonce, "X-GF-Body-SHA256": bodyHash,
+      "X-GF-Signature": createHmac("sha256", secret).update(canonical, "utf8").digest("hex") } });
+}
+
 test("claims handler rejects methods, paths and unauthenticated requests", async () => {
   const db = createLocalD1() as unknown as D1Database;
   const wrongMethod = await handleTesterRunClaims(new Request(`https://worker.test${TESTER_RUN_CLAIMS_PATH}`, { method: "GET" }), db, SECRET, NOW);
@@ -82,12 +91,21 @@ test("claims handler atomically claims applicant and binds response to request",
   local.close();
 });
 
-test("signed compatibility diagnostic verifies paired signing without touching D1", async () => {
+test("claims handler rejects diagnostic-domain requests before D1", async () => {
+  const noWriteDb = { prepare() { throw new Error("diagnostic must not reach claims D1"); } } as unknown as D1Database;
+  const body = JSON.stringify({ operation: "VERIFY_SIGNING_COMPATIBILITY", challenge: "d".repeat(64) });
+  const bodyHash = sha256(body);
+  const canonical = ["GF-C0-TESTER-RUN-DIAGNOSTIC-REQUEST-V1", "POST", TESTER_RUN_CLAIMS_PATH, String(NOW), "e".repeat(32), bodyHash].join("\n");
+  const request = new Request("https://portal.gymfusion.com.au" + TESTER_RUN_CLAIMS_PATH, { method: "POST", body,
+    headers: { "X-GF-Timestamp": String(NOW), "X-GF-Nonce": "e".repeat(32), "X-GF-Body-SHA256": bodyHash, "X-GF-Signature": hmac(canonical) } });
+  assert.equal((await handleTesterRunClaims(request, noWriteDb, SECRET, NOW)).status, 401);
+});
+
+test("dedicated signed compatibility diagnostic verifies paired signing without D1", async () => {
   const challenge = "d".repeat(64);
   const body = JSON.stringify({ operation: "VERIFY_SIGNING_COMPATIBILITY", challenge });
-  const noWriteDb = { prepare() { throw new Error("D1 must not be accessed by read-only diagnostic"); } } as unknown as D1Database;
-  const request = signedRequest(body, "e".repeat(32), String(NOW), TESTER_RUN_DIAGNOSTIC_REQUEST_DOMAIN);
-  const response = await handleTesterRunClaims(request, noWriteDb, SECRET, NOW);
+  const request = signedDiagnosticRequest(body, "e".repeat(32));
+  const response = await handleTesterRunSignatureCheck(request, SECRET, NOW);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
   const raw = await response.text();
@@ -97,31 +115,28 @@ test("signed compatibility diagnostic verifies paired signing without touching D
   const requestHash = response.headers.get("X-GF-Request-Body-SHA256") || "";
   const responseHash = response.headers.get("X-GF-Body-SHA256") || "";
   const signature = response.headers.get("X-GF-Signature") || "";
-  const canonical = [TESTER_RUN_DIAGNOSTIC_RESPONSE_DOMAIN, "POST", TESTER_RUN_CLAIMS_PATH, timestamp, nonce, requestHash, responseHash].join("\n");
+  const canonical = [TESTER_RUN_SIGNATURE_CHECK_RESPONSE_DOMAIN, "POST", TESTER_RUN_SIGNATURE_CHECK_PATH, timestamp, nonce, requestHash, responseHash].join("\n");
   assert.equal(signature, hmac(canonical));
-
-  const replay = await handleTesterRunClaims(signedRequest(body, "e".repeat(32), String(NOW), TESTER_RUN_DIAGNOSTIC_REQUEST_DOMAIN), noWriteDb, SECRET, NOW);
+  const replay = await handleTesterRunSignatureCheck(signedDiagnosticRequest(body, "e".repeat(32)), SECRET, NOW);
   assert.equal(replay.status, 200, "read-only diagnostic remains replay-safe and does not reserve a nonce");
 });
 
 test("signed compatibility diagnostic rejects invalid challenge without D1 access", async () => {
-  const noWriteDb = { prepare() { throw new Error("D1 must not be accessed by read-only diagnostic"); } } as unknown as D1Database;
-  const response = await handleTesterRunClaims(signedRequest(JSON.stringify({ operation: "VERIFY_SIGNING_COMPATIBILITY", challenge: "bad" }), "f".repeat(32), String(NOW), TESTER_RUN_DIAGNOSTIC_REQUEST_DOMAIN), noWriteDb, SECRET, NOW);
+  const response = await handleTesterRunSignatureCheck(signedDiagnosticRequest(JSON.stringify({ operation: "VERIFY_SIGNING_COMPATIBILITY", challenge: "bad" }), "f".repeat(32)), SECRET, NOW);
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { ok: false, code: "INVALID_REQUEST" });
 });
 
 test("Wix claims client verifies a matching signed Worker response without D1 writes", async () => {
-  const noWriteDb = { prepare() { throw new Error("diagnostic must not access D1"); } } as unknown as D1Database;
   const client = makeClaimsClient({ getSecret: async () => SECRET, now: () => NOW,
-    fetchImpl: async (url: RequestInfo | URL, init?: RequestInit) => handleTesterRunClaims(new Request(url, init), noWriteDb, SECRET, NOW) });
+    fetchImpl: async (url: RequestInfo | URL, init?: RequestInit) => handleTesterRunSignatureCheck(new Request(url, init), SECRET, NOW) });
   const result = await client.verifySigningCompatibility({ secret: SECRET, challenge: "a".repeat(64) });
   assert.deepEqual(result, { ok: true, stage: "SIGNATURE_VERIFICATION", code: "VERIFIED" });
 });
 
 test("Wix claims client distinguishes Worker signature rejection and transport failure", async () => {
   const rejects = makeClaimsClient({ getSecret: async () => SECRET, now: () => NOW,
-    fetchImpl: async (url: RequestInfo | URL, init?: RequestInit) => handleTesterRunClaims(new Request(url, init), {} as D1Database, "wrong-worker-test-secret", NOW) });
+    fetchImpl: async (url: RequestInfo | URL, init?: RequestInit) => handleTesterRunSignatureCheck(new Request(url, init), "wrong-worker-test-secret-long-enough-to-exercise-hmac-rejection", NOW) });
   assert.deepEqual(await rejects.verifySigningCompatibility({ secret: SECRET, challenge: "b".repeat(64) }),
     { ok: false, stage: "SIGNATURE_VERIFICATION", code: "WORKER_SIGNATURE_REJECTED" });
   const offline = makeClaimsClient({ getSecret: async () => SECRET, now: () => NOW,

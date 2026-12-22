@@ -11,8 +11,6 @@ import {
 export const TESTER_RUN_CLAIMS_PATH = "/api/internal/c0/pre-release-tester-run-claims";
 export const TESTER_RUN_CLAIMS_REQUEST_DOMAIN = "GF-C0-TESTER-RUN-CLAIMS-REQUEST-V1";
 export const TESTER_RUN_CLAIMS_RESPONSE_DOMAIN = "GF-C0-TESTER-RUN-CLAIMS-RESPONSE-V1";
-export const TESTER_RUN_DIAGNOSTIC_REQUEST_DOMAIN = "GF-C0-TESTER-RUN-DIAGNOSTIC-REQUEST-V1";
-export const TESTER_RUN_DIAGNOSTIC_RESPONSE_DOMAIN = "GF-C0-TESTER-RUN-DIAGNOSTIC-RESPONSE-V1";
 const CLOCK_SKEW_MS = 30_000;
 const text = (value: unknown) => value == null ? "" : String(value).trim();
 const sha256 = (body: string) => createHash("sha256").update(body, "utf8").digest("hex");
@@ -51,24 +49,11 @@ export async function handleTesterRunClaims(request: Request, db: D1Database, se
   let input: Record<string, unknown>;
   try { input = JSON.parse(raw); } catch { return Response.json({ ok: false, code: "INVALID_REQUEST" }, { status: 400, headers: { "cache-control": "no-store" } }); }
   if (!input || typeof input !== "object" || Array.isArray(input)) return Response.json({ ok: false, code: "INVALID_REQUEST" }, { status: 400, headers: { "cache-control": "no-store" } });
-  const operation = text(input.operation);
-  const diagnostic = operation === "VERIFY_SIGNING_COMPATIBILITY";
-  const requestDomain = diagnostic ? TESTER_RUN_DIAGNOSTIC_REQUEST_DOMAIN : TESTER_RUN_CLAIMS_REQUEST_DOMAIN;
-  const responseDomain = diagnostic ? TESTER_RUN_DIAGNOSTIC_RESPONSE_DOMAIN : TESTER_RUN_CLAIMS_RESPONSE_DOMAIN;
-  const canonical = [requestDomain, "POST", TESTER_RUN_CLAIMS_PATH, timestamp, nonce, bodyHash].join("\n");
+  const canonical = [TESTER_RUN_CLAIMS_REQUEST_DOMAIN, "POST", TESTER_RUN_CLAIMS_PATH, timestamp, nonce, bodyHash].join("\n");
   if (!safeEqual(signature, sign(secret, canonical))) return Response.json({ ok: false, code: "UNAUTHORIZED" }, { status: 401, headers: { "cache-control": "no-store" } });
   const nonceDigest = sha256(nonce);
-  // This signed challenge is deliberately read-only and is handled before
-  // replay-nonce reservation. It validates paired credentials without writing
-  // D1 state, so repeated diagnostics cannot consume a claim or nonce.
-  if (operation === "VERIFY_SIGNING_COMPATIBILITY") {
-    if (Object.keys(input).length !== 2 || Object.keys(input).some((key) => !["operation", "challenge"].includes(key))
-      || typeof input.challenge !== "string" || !/^[a-f0-9]{64}$/.test(input.challenge)) {
-      return Response.json({ ok: false, code: "INVALID_REQUEST" }, { status: 400, headers: { "cache-control": "no-store" } });
-    }
-    return signedSuccess(secret, JSON.stringify({ ok: true, result: { state: "VERIFIED", challengeDigest: sha256(input.challenge) } }), String(now), nonce, bodyHash, responseDomain);
-  }
   if (!(await reserveTesterRunRequestNonce(db, nonceDigest, time + CLOCK_SKEW_MS, now))) return Response.json({ ok: false, code: "REPLAYED_REQUEST" }, { status: 409, headers: { "cache-control": "no-store" } });
+  const operation = text(input.operation);
   let result: unknown;
   switch (operation) {
     case "CLAIM_ACTIVE_APPLICANT": {
