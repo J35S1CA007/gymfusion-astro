@@ -5,14 +5,23 @@ import spiralUrl from '../../assets/gf-spiral-pattern-transparent.png';
 import { env } from 'cloudflare:workers';
 import { createEmbeddedAuth } from '../lib/better-auth';
 import { getActiveIdentityMapping } from '../lib/identity-mapping';
+import { requireCurrentPortalAuthority } from '../lib/c0-eligibility';
+import { resolveCompatibleMemberSession } from '../lib/legacy-session-compatibility';
+import type { AuthRuntimeBindings } from '../lib/auth-store.ts';
 
-const db = (env as unknown as { BETTER_AUTH_DB: D1Database }).BETTER_AUTH_DB;
+const bindings = env as unknown as { BETTER_AUTH_DB: D1Database; C0_PROVISIONING_ELIGIBILITY_READ_SECRET?: string; C0_PROVISIONING_ELIGIBILITY_READ_URL?: string } & AuthRuntimeBindings;
+const db = bindings.BETTER_AUTH_DB;
 const auth = createEmbeddedAuth(db, new URL(Astro.request.url).origin);
-const session = await auth.api.getSession({ headers: Astro.request.headers });
+const session = await resolveCompatibleMemberSession(Astro.request, {
+  db, bindings, getBetterAuthSession: (request) => auth.api.getSession({ headers: request.headers }),
+});
 const mapping = session ? await getActiveIdentityMapping(db, session.user.id) : undefined;
+const authority = mapping ? await requireCurrentPortalAuthority(db, session!.user.id,
+  String(bindings.C0_PROVISIONING_ELIGIBILITY_READ_SECRET ?? ""),
+  { endpointUrl: String(bindings.C0_PROVISIONING_ELIGIBILITY_READ_URL ?? "") }).catch(() => ({ ok: false as const })) : undefined;
 const portalUrl = mapping ? String((env as { MEMBERS_PORTAL_URL?: string }).MEMBERS_PORTAL_URL ?? '/dashboard') : undefined;
 const turnstileSiteKey = String((env as { TURNSTILE_SITE_KEY?: string }).TURNSTILE_SITE_KEY ?? "").trim();
-if (portalUrl) return Astro.redirect(portalUrl);
+if (portalUrl && authority?.ok) return Astro.redirect(portalUrl);
 ---
 
 <!doctype html>

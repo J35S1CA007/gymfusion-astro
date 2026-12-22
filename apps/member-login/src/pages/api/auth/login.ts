@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 import { errorMessage, verifyTurnstileToken } from "../../../lib/auth";
 import { createEmbeddedAuth } from "../../../lib/better-auth";
+import { createSessionAuthorityCheck } from "../../../lib/c0-eligibility";
 
 export const POST: APIRoute = async ({ request }) => {
   try {
@@ -16,7 +17,10 @@ export const POST: APIRoute = async ({ request }) => {
     }
     const baseURL = new URL(request.url).origin;
     const db = (env as unknown as { BETTER_AUTH_DB: D1Database }).BETTER_AUTH_DB;
-    const auth = createEmbeddedAuth(db, baseURL);
+    const authorityBindings = env as { C0_PROVISIONING_ELIGIBILITY_READ_SECRET?: string; C0_PROVISIONING_ELIGIBILITY_READ_URL?: string };
+    const auth = createEmbeddedAuth(db, baseURL, undefined, createSessionAuthorityCheck(db,
+      String(authorityBindings.C0_PROVISIONING_ELIGIBILITY_READ_SECRET ?? ""),
+      String(authorityBindings.C0_PROVISIONING_ELIGIBILITY_READ_URL ?? "")));
     const authResponse = await auth.handler(new Request(`${baseURL}/api/auth/better/sign-in/email`, {
       body: JSON.stringify({ email, password, rememberMe: true }),
       headers: { "content-type": "application/json", origin: baseURL },

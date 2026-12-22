@@ -8,6 +8,7 @@ export function createPortalActivationEmail(input: {
   recipient: string;
   displayName: string;
   activationUrl: string;
+  linkLifetime?: "15 minutes" | "one hour";
 }): ActivationEmail {
   const hasDisplayName = input.displayName.trim().length > 0;
   const displayName = escapeHtml(hasDisplayName ? input.displayName.trim() : "there");
@@ -15,6 +16,7 @@ export function createPortalActivationEmail(input: {
     ? `Hey ${displayName},`
     : `Hey ${displayName} <img class="wave-emoji" src="https://cdn.jsdelivr.net/gh/J35S1CA007/gymfusion-assets@main/emojis/waving%20hand%20gif.gif" alt="Waving hand" width="32" height="32" style="display:inline-block;width:32px;height:32px;vertical-align:-0.35em;position:relative;top:-7px">`;
   const activationUrl = escapeAttribute(input.activationUrl);
+  const linkLifetime = input.linkLifetime ?? "15 minutes";
 
   const email = {
     to: input.recipient,
@@ -37,7 +39,7 @@ export function createPortalActivationEmail(input: {
           <p class="email-copy" style="margin:0 0 24px;font-size:16px;line-height:24px;color:#000">We&rsquo;re excited to have you move forward with your Expression of Interest! Head over to the GYMFUSION Member Portal to finish up a few small tasks and upload any documents we may need to review.</p>
           <p class="email-copy" style="margin:0 0 24px;font-family:'Fjalla One',Tahoma,sans-serif;font-size:16px;line-height:24px;color:#222">Ready to get started? Just click the button below to create your password!</p>
           <p class="email-button-wrap" style="margin:0;padding:2px 20px 14px;position:relative;top:-3px"><a class="email-button" href="${activationUrl}" style="display:inline-block;width:176px;box-sizing:border-box;padding:15px 36px;border-radius:17px;background:#000;color:#fff;text-decoration:none;font-family:'Fjalla One',Tahoma,sans-serif;font-size:16px;font-weight:400;line-height:120%;white-space:nowrap">Create Password</a></p>
-          <p style="margin:0 20px 0;padding-top:4px;padding-bottom:12px;text-align:center;font-size:13px;line-height:19px;color:#555">If you didn&rsquo;t submit an EOI, you can safely ignore this email.</p><p style="margin:0 20px 0;padding-bottom:12px;text-align:center;font-size:13px;line-height:19px;color:#555">For security reasons, the button containing the secure link is valid for 15 minutes and can only be used once. If the link expires, please visit the <a href="http://www.portal.gymfusion.com.au/login" style="color:#555;text-decoration:underline">Login page</a>, click the &quot;Help&quot; button, then select the &quot;Create a Password!&quot; option, and enter your email address to receive a new secure link.</p>
+          <p style="margin:0 20px 0;padding-top:4px;padding-bottom:12px;text-align:center;font-size:13px;line-height:19px;color:#555">If you didn&rsquo;t submit an EOI, you can safely ignore this email.</p><p style="margin:0 20px 0;padding-bottom:12px;text-align:center;font-size:13px;line-height:19px;color:#555">For security reasons, the button containing the secure link is valid for ${linkLifetime} and can only be used once. If the link expires, please visit the <a href="http://www.portal.gymfusion.com.au/login" style="color:#555;text-decoration:underline">Login page</a>, click the &quot;Help&quot; button, then select the &quot;Create a Password!&quot; option, and enter your email address to receive a new secure link.</p>
         </td></tr>
         <tr><td style="padding:0 20px;text-align:center"><img src="https://images.wixstatic.com/media/b49ee3_4a3326c44974463e8e1c99383219bf93~mv2.png/v1/fit/al_c,h_7,q_100,w_700,br_-100,sat_-100,hue_180/b49ee3_4a3326c44974463e8e1c99383219bf93~mv2.png" width="504" height="7" alt="" style="display:inline-block;max-width:100%;height:auto"></td></tr>
         <tr><td class="follow-section" valign="middle" style="padding:24px 20px;text-align:center;vertical-align:middle;background:#fff;color:#000">

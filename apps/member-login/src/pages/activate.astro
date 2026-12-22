@@ -26,7 +26,7 @@ const token = Astro.url.searchParams.get("token") ?? "";
       form?.addEventListener('submit', async (event) => {
         event.preventDefault();
         const password = new FormData(/** @type {HTMLFormElement} */ (form)).get('password');
-        const response = await fetch('/api/auth/better/reset-password', {
+        const response = await fetch('/api/auth/password-setup/redeem', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ token: activationToken, newPassword: password }),

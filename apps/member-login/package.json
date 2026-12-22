@@ -12,6 +12,7 @@
     "build": "astro check && astro build",
     "test:browser": "node scripts/member-login-browser-tests.mjs",
     "test:portal-submission-e2e": "node --experimental-strip-types --experimental-test-module-mocks --experimental-loader ./tests/wix-test-loader.mjs --test tests/portal-submission-e2e.test.ts",
+    "test:part1-journal": "node --experimental-sqlite --experimental-strip-types --experimental-loader ./tests/wix-test-loader.mjs --test tests/part1-journal.test.ts",
     "test": "npm run build && npm run test:browser",
     "preview": "astro preview",
     "astro": "astro"

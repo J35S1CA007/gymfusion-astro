@@ -1,30 +1,12 @@
 import { defineMiddleware } from "astro:middleware";
 import { env } from "cloudflare:workers";
+import { isMemberPortalPath, proxyMemberPortalRequest, type MemberPortalService } from "./lib/member-portal-proxy";
 
-const portalPaths = ["/dashboard", "/submissions", "/profile", "/account", "/help", "/eoi", "/supporting-evidence", "/api/rfm-"];
-const assetPrefixes = ["/__portal_assets/", "/__portal_fonts/", "/__portal_uploads/"];
-
-function isPortalPath(pathname: string): boolean {
-  return portalPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`)) || assetPrefixes.some((path) => pathname.startsWith(path));
-}
+import { mustPauseRequest, cutoverPauseResponse } from "./lib/cutover-pause";
 
 export const onRequest = defineMiddleware(async (context, next) => {
-  if (!isPortalPath(context.url.pathname)) return next();
-  const service = String((env as { MEMBER_PORTAL_SERVICE_URL?: string }).MEMBER_PORTAL_SERVICE_URL ?? "").trim();
-  if (!service) return next();
-
-  const sourcePath = context.url.pathname.replace(/^\/__portal_(assets|fonts|uploads)/, (_match, kind) => kind === "assets" ? "" : `/${kind}`);
-  const target = new URL(sourcePath + context.url.search, service);
-  const request = new Request(target, context.request);
-  request.headers.set("host", target.host);
-  const response = await fetch(request);
-  const contentType = response.headers.get("content-type") ?? "";
-  if (!contentType.includes("text/html")) return response;
-
-  const html = await response.text();
-  const rewritten = html
-    .replaceAll("/_astro/", "/__portal_assets/_astro/")
-    .replaceAll("/assets/", "/__portal_assets/assets/")
-    .replaceAll("/fonts/", "/__portal_fonts/");
-  return new Response(rewritten, { status: response.status, headers: response.headers });
+  if (mustPauseRequest(context.request, (env as unknown as { CREDENTIAL_CUTOVER_STATE?: string }).CREDENTIAL_CUTOVER_STATE)) return cutoverPauseResponse();
+  if (!isMemberPortalPath(context.url.pathname)) return next();
+  const service = (env as unknown as { MEMBER_PORTAL?: MemberPortalService }).MEMBER_PORTAL;
+  return proxyMemberPortalRequest(context.request, service);
 });

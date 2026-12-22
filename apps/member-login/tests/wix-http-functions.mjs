@@ -1,5 +1,6 @@
 // @ts-nocheck
 
-export const ok = ({ body, headers = {} }) => Response.json(body, { status: 200, headers });
-export const badRequest = ({ body, headers = {} }) => Response.json(body, { status: 400, headers });
-export const serverError = ({ body, headers = {} }) => Response.json(body, { status: 500, headers });
+export const ok = ({ body, headers = {} }) => ({ status: 200, headers, body });
+export const badRequest = ({ body, headers = {} }) => ({ status: 400, headers, body });
+export const serverError = ({ body, headers = {} }) => ({ status: 500, headers, body });
+export const response = ({ body, status = 200, headers = {} } = {}) => ({ status, headers, body });

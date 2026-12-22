@@ -6,7 +6,10 @@ const DurableObjectBase = (globalThis as typeof globalThis & {
   DurableObject?: DurableObjectBaseConstructor;
 }).DurableObject ?? class {};
 
-type MemberLoginAuthDurableObjectState = { storage: DurableObjectStorageLike };
+type MemberLoginAuthDurableObjectState = {
+  storage: DurableObjectStorageLike;
+  blockConcurrencyWhile?: <T>(callback: () => Promise<T>) => Promise<T>;
+};
 
 export class MemberLoginAuthDurableObject extends DurableObjectBase {
   private readonly durableObjectState: MemberLoginAuthDurableObjectState;
@@ -17,6 +20,9 @@ export class MemberLoginAuthDurableObject extends DurableObjectBase {
   }
 
   async fetch(request: Request): Promise<Response> {
-    return new MemberLoginAuthDurableObjectHandler(this.durableObjectState.storage).fetch(request);
+    const run = () => new MemberLoginAuthDurableObjectHandler(this.durableObjectState.storage).fetch(request);
+    return this.durableObjectState.blockConcurrencyWhile
+      ? this.durableObjectState.blockConcurrencyWhile(run)
+      : run();
   }
 }
