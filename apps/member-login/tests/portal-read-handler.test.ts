@@ -14,8 +14,9 @@ function dependencies(overrides: Record<string, unknown> = {}) {
     session: async () => ({ user: { id: "user-synthetic" } }),
     authority: async () => ({ ok: true, binding: {
       fusionId: "JFTEST-001", wixMemberId: "wix-member-synthetic", lifecycleRevision: "8", generation: 2,
-    }, response: { portalEligible: true, lifecycleRevision: "8", generation: 2 } }),
+    }, response: { portalEligible: true, lifecycleRevision: "8", generation: 2, testerRunRequired: false, testerRunActive: false } }),
     bridgeSecret: "synthetic-bridge-secret",
+    cutoverPaused: false,
     fetchImpl: async (url: RequestInfo | URL, init?: RequestInit) => {
       fetched = { url: String(url), init };
       return Response.json({ ok: true, view: "dashboard", data: { onboarding: { part2Availability: "AVAILABLE" } } });
@@ -50,8 +51,52 @@ test("portal read denies unauthenticated or stale authority", async () => {
   assert.equal((await noSession.handler(request())).status, 401);
   const stale = dependencies({ authority: async () => ({ ok: true, binding: {
     fusionId: "JFTEST-001", wixMemberId: "wix-member-synthetic", lifecycleRevision: "8", generation: 2,
-  }, response: { portalEligible: true, lifecycleRevision: "7", generation: 2 } }) });
+  }, response: { portalEligible: true, lifecycleRevision: "7", generation: 2, testerRunRequired: false, testerRunActive: false } }) });
   assert.equal((await stale.handler(request())).status, 401);
+});
+
+test("paused portal reads require a current C0-active tester run", async () => {
+  let bridgeCalls = 0;
+  const ordinary = dependencies({ cutoverPaused: true });
+  assert.equal((await ordinary.handler(request())).status, 401);
+  const active = dependencies({
+    cutoverPaused: true,
+    authority: async () => ({ ok: true, binding: {
+      fusionId: "JFTEST-001", wixMemberId: "wix-member-synthetic", lifecycleRevision: "8", generation: 2,
+    }, response: { portalEligible: true, lifecycleRevision: "8", generation: 2, testerRunRequired: true, testerRunActive: true } }),
+    fetchImpl: async () => { bridgeCalls += 1; return Response.json({ ok: true, view: "dashboard", data: { onboarding: {} } }); },
+  });
+  assert.equal((await active.handler(request())).status, 200);
+  assert.equal(bridgeCalls, 1);
+  const missing = dependencies({ cutoverPaused: true, authority: async () => ({ ok: true, binding: {
+    fusionId: "JFTEST-001", wixMemberId: "wix-member-synthetic", lifecycleRevision: "8", generation: 2,
+  }, response: { portalEligible: true, lifecycleRevision: "8", generation: 2 } as never }) });
+  assert.equal((await missing.handler(request())).status, 401);
+});
+
+test("Portal read accepts current C0 tester authority before 24 hours and denies expiry or revocation", async () => {
+  const issuedAt = 1_800_000_000_000;
+  const hour = 60 * 60 * 1000;
+  let now = issuedAt + 23 * hour;
+  let revoked = false;
+  let bridgeCalls = 0;
+  const portal = dependencies({
+    cutoverPaused: true,
+    now: () => now,
+    authority: async () => ({ ok: true, binding: {
+      fusionId: "JFTEST-001", wixMemberId: "wix-member-synthetic", lifecycleRevision: "8", generation: 2,
+    }, response: { portalEligible: true, lifecycleRevision: "8", generation: 2,
+      testerRunRequired: true, testerRunActive: now < issuedAt + 24 * hour && !revoked } }),
+    fetchImpl: async () => { bridgeCalls += 1; return Response.json({ ok: true, view: "dashboard", data: {} }); },
+  });
+
+  assert.equal((await portal.handler(request())).status, 200, "a current run is usable at 23 hours");
+  now = issuedAt + 24 * hour;
+  assert.equal((await portal.handler(request())).status, 401, "C0 expiry denies at 24 hours");
+  now = issuedAt + 23 * hour;
+  revoked = true;
+  assert.equal((await portal.handler(request())).status, 401, "C0 revocation denies before expiry");
+  assert.equal(bridgeCalls, 1, "expired and revoked authority never reaches the Portal read bridge");
 });
 
 test("portal read rejects unsupported view and hides C0 failures", async () => {

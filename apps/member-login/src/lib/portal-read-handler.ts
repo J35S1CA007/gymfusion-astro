@@ -1,4 +1,5 @@
 import { buildC0BridgeRequest } from "./c0-bridge-hmac";
+import { testerRunAuthorityAllowsCutover } from "./cutover-pause";
 
 export const PORTAL_READ_BRIDGE_PATH = "/_functions/member_portal_read_bridge";
 export const PORTAL_READ_BRIDGE_URL = `https://www.gymfusion.com.au${PORTAL_READ_BRIDGE_PATH}`;
@@ -7,13 +8,14 @@ const ALLOWED_VIEWS = new Set(["dashboard", "submissions", "profile", "account",
 type PortalAuthority = {
   ok: true;
   binding: { fusionId: string; wixMemberId: string; lifecycleRevision: string; generation: number };
-  response: { portalEligible: boolean; lifecycleRevision: string; generation: number };
+  response: { portalEligible: boolean; lifecycleRevision: string; generation: number; testerRunRequired: boolean; testerRunActive: boolean };
 } | { ok: false };
 
 type Dependencies = {
   session: (request: Request) => Promise<{ user?: { id?: string } } | null>;
   authority: (userId: string) => Promise<PortalAuthority>;
   bridgeSecret: string;
+  cutoverPaused: boolean;
   fetchImpl?: typeof fetch;
   now?: () => number;
 };
@@ -37,6 +39,7 @@ export function createPortalReadHandler(deps: Dependencies) {
     if (!userId) return Response.json({ authenticated: false }, { status: 401, headers: { "cache-control": "no-store" } });
     const current = await deps.authority(userId).catch(() => ({ ok: false as const }));
     if (!current.ok || current.response.portalEligible !== true
+        || !testerRunAuthorityAllowsCutover(current.response, deps.cutoverPaused)
         || current.response.lifecycleRevision !== current.binding.lifecycleRevision
         || current.response.generation !== current.binding.generation) {
       return Response.json({ authenticated: false }, { status: 401, headers: { "cache-control": "no-store" } });

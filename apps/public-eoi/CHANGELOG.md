@@ -1,6 +1,11 @@
 # Change Log
 
 ## Unreleased
+
+- Accept the C0-signed restricted tester run for up to 24 hours in the Public EOI handoff and seal the browser cookie only until that run expiry. Activation-code expiry and single-use enforcement remain in Wix C0; Part 1 submission remains subject to live C0 authorization and denial clears the handoff cookie.
+- Restore the verified Public EOI Worker entrypoint, exact-origin activation/session/Part 1 proxy routes, and existing tester activation page assets; only `/api/tester/*` runs Worker-first and preview/Workers.dev exposure remains disabled.
+
+- Connected adult Part 1 submissions to the canonical Wix public ingress; the completion state now follows a confirmed clear or safely recorded neutral-receipt response, with stable retry correlation.
 - Repaired the active Public EOI member login/nav routing for desktop and mobile, split login and portal destinations, and refreshed the active EOI copy, age band, privacy link, and local asset fallbacks.
 - Normalized field-row and label-to-control spacing across the mobile and desktop Public EOI forms without changing their responsive layouts.
 - Reset mobile and desktop accessibility settings on refresh, defaulted reduced motion to off, paused desktop marquees when enabled, and repaired desktop contrast, spacing, dyslexia font, and bounded text scaling.

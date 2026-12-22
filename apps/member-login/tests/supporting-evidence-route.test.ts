@@ -70,3 +70,32 @@ test("production response route derives a stable command for the same request op
     clearSupportingEvidenceTestAdapters();
   }
 });
+
+test("paused supporting-evidence operations require current C0 tester authority", async () => {
+  let coordinatorCalls = 0;
+  setSupportingEvidenceTestAdapters({
+    cutoverPaused: true,
+    session: async () => ({ user: { id: "user-a" } }),
+    mapping: async () => ({ fusionId: "F-A", wixMemberId: "member-a" }),
+    authority: async () => ({ ok: true, response: { testerRunRequired: false, testerRunActive: false } }),
+    coordinator: async () => { coordinatorCalls += 1; return Response.json({ ok: true, state: "COMPLETE" }); },
+  });
+  try {
+    const denied = await invoke("VOLUNTARY_SUBMIT", { idempotencyKey: "paused-ordinary", attachment });
+    assert.equal(denied.status, 401);
+    assert.equal(coordinatorCalls, 0);
+
+    setSupportingEvidenceTestAdapters({
+      cutoverPaused: true,
+      session: async () => ({ user: { id: "user-a" } }),
+      mapping: async () => ({ fusionId: "F-A", wixMemberId: "member-a" }),
+      authority: async () => ({ ok: true, response: { testerRunRequired: true, testerRunActive: true } }),
+      coordinator: async () => { coordinatorCalls += 1; return Response.json({ ok: true, state: "COMPLETE" }); },
+    });
+    const allowed = await invoke("VOLUNTARY_SUBMIT", { idempotencyKey: "paused-tester", attachment });
+    assert.equal(allowed.status, 200);
+    assert.equal(coordinatorCalls, 1);
+  } finally {
+    clearSupportingEvidenceTestAdapters();
+  }
+});

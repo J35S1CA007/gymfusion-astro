@@ -1,5 +1,11 @@
 /** Only an explicit OPEN lifts the temporary credential/issuance pause. */
 export function isCutoverPaused(value: unknown): boolean { return value !== "OPEN"; }
+export function testerRunAuthorityAllowsCutover(
+  authority: { testerRunRequired?: unknown; testerRunActive?: unknown } | null | undefined,
+  cutoverPaused: boolean,
+): boolean {
+  return !cutoverPaused || (authority?.testerRunRequired === true && authority.testerRunActive === true);
+}
 export function cutoverPauseResponse(): Response {
   return Response.json({ ok: false, code: "TEMPORARILY_UNAVAILABLE" }, {
     status: 503, headers: { "cache-control": "no-store", "retry-after": "60" },

@@ -1,8 +1,13 @@
 {
   "name": "gymfusion-public-eoi",
   "compatibility_date": "2026-09-03",
+  "workers_dev": false,
+  "preview_urls": false,
+  "main": "src/worker.js",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/tester/*"],
     "not_found_handling": "404-page"
   }
 }

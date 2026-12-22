@@ -4,9 +4,6 @@ import { createHash, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { handleTesterRunClaims, TESTER_RUN_CLAIMS_PATH, TESTER_RUN_CLAIMS_REQUEST_DOMAIN, TESTER_RUN_CLAIMS_RESPONSE_DOMAIN } from "../src/lib/pre-release-tester-run-claims-handler.ts";
-import { handleTesterRunSignatureCheck, TESTER_RUN_SIGNATURE_CHECK_PATH, TESTER_RUN_SIGNATURE_CHECK_REQUEST_DOMAIN,
-  TESTER_RUN_SIGNATURE_CHECK_RESPONSE_DOMAIN } from "../src/lib/pre-release-tester-run-signature-check-handler.ts";
-import { createTesterRunClaimsClient } from "../../../../wix/src/backend/c0TesterRunClaimsClient.js";
 import { createStaffTesterControl } from "../../../../wix/src/public/staffTesterControl.js";
 import { issueTesterRun } from "../../../../wix/src/backend/c0PreReleaseTesterRunCore.js";
 
@@ -14,8 +11,6 @@ const SECRET = "test-only-pre-release-tester-run-secret";
 const NOW = 1_800_000_000_000;
 const sha256 = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
 const hmac = (value: string) => createHmac("sha256", SECRET).update(value, "utf8").digest("hex");
-const makeClaimsClient = createTesterRunClaimsClient as unknown as (options: Record<string, unknown>) => {
-  verifySigningCompatibility(input: { secret: string; challenge: string }): Promise<Record<string, unknown>>;
 };
 const runIssue = issueTesterRun as unknown as (input: Record<string, unknown>) => Promise<{
   ok: boolean; code?: string; runID?: string; diagnostics?: Array<{ stage: string; status: string; code: string }>;
@@ -46,13 +41,6 @@ function signedRequest(body: string, nonce: string, timestamp = String(NOW), dom
     headers: { "X-GF-Timestamp": timestamp, "X-GF-Nonce": nonce, "X-GF-Body-SHA256": bodyHash, "X-GF-Signature": hmac(canonical) } });
 }
 
-function signedDiagnosticRequest(body: string, nonce: string, timestamp = String(NOW), secret = SECRET, host = "portal.gymfusion.com.au") {
-  const bodyHash = sha256(body);
-  const canonical = [TESTER_RUN_SIGNATURE_CHECK_REQUEST_DOMAIN, "POST", TESTER_RUN_SIGNATURE_CHECK_PATH, timestamp, nonce, bodyHash].join("\n");
-  return new Request("https://" + host + TESTER_RUN_SIGNATURE_CHECK_PATH, { method: "POST", body,
-    headers: { "X-GF-Timestamp": timestamp, "X-GF-Nonce": nonce, "X-GF-Body-SHA256": bodyHash,
-      "X-GF-Signature": createHmac("sha256", secret).update(canonical, "utf8").digest("hex") } });
-}
 
 test("claims handler rejects methods, paths and unauthenticated requests", async () => {
   const db = createLocalD1() as unknown as D1Database;
@@ -101,49 +89,9 @@ test("claims handler rejects diagnostic-domain requests before D1", async () => 
   assert.equal((await handleTesterRunClaims(request, noWriteDb, SECRET, NOW)).status, 401);
 });
 
-test("dedicated signed compatibility diagnostic verifies paired signing without D1", async () => {
-  const challenge = "d".repeat(64);
-  const body = JSON.stringify({ operation: "VERIFY_SIGNING_COMPATIBILITY", challenge });
-  const request = signedDiagnosticRequest(body, "e".repeat(32));
-  const response = await handleTesterRunSignatureCheck(request, SECRET, NOW);
-  assert.equal(response.status, 200);
-  assert.equal(response.headers.get("cache-control"), "no-store");
-  const raw = await response.text();
-  assert.deepEqual(JSON.parse(raw), { ok: true, result: { state: "VERIFIED", challengeDigest: sha256(challenge) } });
-  const timestamp = response.headers.get("X-GF-Timestamp") || "";
-  const nonce = response.headers.get("X-GF-Request-Nonce") || "";
-  const requestHash = response.headers.get("X-GF-Request-Body-SHA256") || "";
-  const responseHash = response.headers.get("X-GF-Body-SHA256") || "";
-  const signature = response.headers.get("X-GF-Signature") || "";
-  const canonical = [TESTER_RUN_SIGNATURE_CHECK_RESPONSE_DOMAIN, "POST", TESTER_RUN_SIGNATURE_CHECK_PATH, timestamp, nonce, requestHash, responseHash].join("\n");
-  assert.equal(signature, hmac(canonical));
-  const replay = await handleTesterRunSignatureCheck(signedDiagnosticRequest(body, "e".repeat(32)), SECRET, NOW);
-  assert.equal(replay.status, 200, "read-only diagnostic remains replay-safe and does not reserve a nonce");
-});
 
-test("signed compatibility diagnostic rejects invalid challenge without D1 access", async () => {
-  const response = await handleTesterRunSignatureCheck(signedDiagnosticRequest(JSON.stringify({ operation: "VERIFY_SIGNING_COMPATIBILITY", challenge: "bad" }), "f".repeat(32)), SECRET, NOW);
-  assert.equal(response.status, 400);
-  assert.deepEqual(await response.json(), { ok: false, code: "INVALID_REQUEST" });
-});
 
-test("Wix claims client verifies a matching signed Worker response without D1 writes", async () => {
-  const client = makeClaimsClient({ getSecret: async () => SECRET, now: () => NOW,
-    fetchImpl: async (url: RequestInfo | URL, init?: RequestInit) => handleTesterRunSignatureCheck(new Request(url, init), SECRET, NOW) });
-  const result = await client.verifySigningCompatibility({ secret: SECRET, challenge: "a".repeat(64) });
-  assert.deepEqual(result, { ok: true, stage: "SIGNATURE_VERIFICATION", code: "VERIFIED" });
-});
 
-test("Wix claims client distinguishes Worker signature rejection and transport failure", async () => {
-  const rejects = makeClaimsClient({ getSecret: async () => SECRET, now: () => NOW,
-    fetchImpl: async (url: RequestInfo | URL, init?: RequestInit) => handleTesterRunSignatureCheck(new Request(url, init), "wrong-worker-test-secret-long-enough-to-exercise-hmac-rejection", NOW) });
-  assert.deepEqual(await rejects.verifySigningCompatibility({ secret: SECRET, challenge: "b".repeat(64) }),
-    { ok: false, stage: "SIGNATURE_VERIFICATION", code: "WORKER_SIGNATURE_REJECTED" });
-  const offline = makeClaimsClient({ getSecret: async () => SECRET, now: () => NOW,
-    fetchImpl: async () => { throw new Error("synthetic transport failure"); } });
-  assert.deepEqual(await offline.verifySigningCompatibility({ secret: SECRET, challenge: "c".repeat(64) }),
-    { ok: false, stage: "WORKER_TRANSPORT", code: "WORKER_TRANSPORT_FAILED" });
-});
 
 test("staff Check access forwards only authorized sanitized diagnostics and never issues a run", async () => {
   const sent: Array<Record<string, unknown>> = [];

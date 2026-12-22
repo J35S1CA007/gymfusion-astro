@@ -114,9 +114,9 @@ async function fixture() {
     revokeTesterAtEligibilityCall(call: number) { testerRevokedAtEligibilityCall = call; }, close: () => db.close() };
 }
 
-async function signedRequest(nonce: string, payload = identity) {
+async function signedRequest(nonce: string, payload = identity, now = NOW) {
   const body = JSON.stringify(payload);
-  const timestamp = String(NOW);
+  const timestamp = String(now);
   const bodyHash = sha(body);
   const signature = mac(REQUEST_SECRET, canonical(C0_ACCOUNT_PROVISIONING_REQUEST_DOMAIN, "POST", C0_ACCOUNT_PROVISIONING_PATH, timestamp, nonce, bodyHash));
   return new Request(`https://portal.example.test${C0_ACCOUNT_PROVISIONING_PATH}`, { method: "POST", body, headers: {
@@ -195,6 +195,19 @@ test("revocation before initial Password Setup dispatch prevents test email issu
     assert.equal((await response.json() as { setupDispatchState: string }).setupDispatchState, "RECONCILIATION_REQUIRED");
     assert.equal(sent.length, 0);
     assert.equal((await f.db.prepare("SELECT COUNT(*) AS n FROM account WHERE providerId='credential'").first<{ n: number }>())?.n, 0);
+  } finally { f.close(); }
+});
+
+test("expired C0 tester authority at 24 hours blocks account provisioning and Password Setup email", async () => {
+  const f = await fixture();
+  const sent: string[] = [];
+  try {
+    f.setTesterRun(true, false);
+    const response = await handleC0AccountProvisioning(await signedRequest("f".repeat(32), identity, NOW + 24 * 60 * 60 * 1000),
+      deps(f.db, f.fetchImpl, sent, NOW + 24 * 60 * 60 * 1000, true));
+    assert.equal(response.status, 409);
+    assert.equal((await f.db.prepare("SELECT COUNT(*) AS n FROM user").first<{ n: number }>())?.n, 0);
+    assert.equal(sent.length, 0);
   } finally { f.close(); }
 });
 

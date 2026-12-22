@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow,noarchive">
+    <title>Activate a GYMFUSION test session</title>
+    <link rel="stylesheet" href="/tester-activate.css">
+    <script src="/tester-activate.js" defer></script>
+  </head>
+  <body>
+    <main class="activation-card">
+      <h1>Activate test session</h1>
+      <p>Enter the one-time code provided by the Studio Manager. It will be used once and will not be saved in this browser.</p>
+      <form id="activation-form" autocomplete="off">
+        <label for="activation-code">One-time activation code</label>
+        <input id="activation-code" name="activation-code" type="text" inputmode="text" autocapitalize="off" spellcheck="false" maxlength="43" required>
+        <button type="submit">Activate this browser</button>
+      </form>
+      <p id="activation-status" role="status" aria-live="polite"></p>
+      <a id="continue-link" href="/#eoi-part-1" hidden>Continue to Part 1</a>
+    </main>
+  </body>
+</html>

@@ -4,6 +4,7 @@ import { createEmbeddedAuth } from "../../../lib/better-auth";
 import { requireCurrentPortalAuthority, createSessionAuthorityCheck } from "../../../lib/c0-eligibility";
 import { createPortalReadHandler } from "../../../lib/portal-read-handler";
 import { resolveCompatibleMemberSession } from "../../../lib/legacy-session-compatibility";
+import { isCutoverPaused } from "../../../lib/cutover-pause";
 
 export const POST: APIRoute = async ({ request }) => {
   const bindings = env as unknown as {
@@ -11,6 +12,7 @@ export const POST: APIRoute = async ({ request }) => {
     C0_PROVISIONING_ELIGIBILITY_READ_SECRET?: string;
     C0_PROVISIONING_ELIGIBILITY_READ_URL?: string;
     C0_BRIDGE_SIGNING_SECRET?: string;
+    CREDENTIAL_CUTOVER_STATE?: string;
   } & import("../../../lib/auth-store.ts").AuthRuntimeBindings;
   const db = bindings.BETTER_AUTH_DB;
   const eligibilitySecret = String(bindings.C0_PROVISIONING_ELIGIBILITY_READ_SECRET ?? "");
@@ -26,6 +28,7 @@ export const POST: APIRoute = async ({ request }) => {
     })) ?? null,
     authority: (userId) => requireCurrentPortalAuthority(db, userId, eligibilitySecret, { endpointUrl: eligibilityUrl }),
     bridgeSecret: String(bindings.C0_BRIDGE_SIGNING_SECRET ?? ""),
+    cutoverPaused: isCutoverPaused(bindings.CREDENTIAL_CUTOVER_STATE),
   });
   return handler(request);
 };

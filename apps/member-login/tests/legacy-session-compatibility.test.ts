@@ -73,6 +73,7 @@ test("legacy identity mapping alone cannot pass a protected route without curren
     session: async () => session,
     authority: async () => ({ ok: false }),
     bridgeSecret: "synthetic-bridge-key",
+    cutoverPaused: false,
     fetchImpl: async () => { throw new Error("must not reach Wix without C0 authority"); },
   });
   const response = await protectedRead(new Request("https://portal.example.test/api/auth/portal-read", {

@@ -5,6 +5,7 @@ import { getActiveIdentityMapping } from "./identity-mapping";
 import { buildC0BridgeRequest } from "./c0-bridge-hmac";
 import { createSessionAuthorityCheck, requireCurrentPortalAuthority } from "./c0-eligibility";
 import { resolveCompatibleMemberSession } from "./legacy-session-compatibility";
+import { isCutoverPaused, testerRunAuthorityAllowsCutover } from "./cutover-pause";
 import type { AuthRuntimeBindings } from "./auth-store.ts";
 
 const PATH = "/_functions/member_portal_submission_bridge";
@@ -25,8 +26,9 @@ function opaqueSubmissionCorrelation(secret: string, operation: string, source: 
 type SubmissionAdapters = {
   session?: (request: Request) => Promise<unknown>;
   mapping?: (db: D1Database, userId: string) => Promise<{ fusionId: string; wixMemberId: string } | undefined>;
-  authority?: (db: D1Database, userId: string) => Promise<{ ok: boolean; response?: { lifecycleRevision: string; generation: number } }>;
+  authority?: (db: D1Database, userId: string) => Promise<{ ok: boolean; response?: { lifecycleRevision: string; generation: number; testerRunRequired?: boolean; testerRunActive?: boolean } }>;
   fetch?: typeof fetch;
+  cutoverPaused?: boolean;
 };
 
 type SubmissionValidation =
@@ -40,7 +42,7 @@ type SubmissionOptions = {
 let testAdapters: SubmissionAdapters = {};
 
 export function setPortalSubmissionTestAdapters(adapters: SubmissionAdapters) {
-  testAdapters = adapters;
+  testAdapters = { cutoverPaused: false, ...adapters };
 }
 
 export function clearPortalSubmissionTestAdapters() {
@@ -54,16 +56,20 @@ export async function submitPortalPart(request: Request, part: "2" | "3" | "4", 
   const authorityBindings = bindings;
   const authoritySecret = String(authorityBindings.C0_PROVISIONING_ELIGIBILITY_READ_SECRET ?? "");
   const authorityUrl = String(authorityBindings.C0_PROVISIONING_ELIGIBILITY_READ_URL ?? "");
+  const cutoverPaused = testAdapters.cutoverPaused ?? isCutoverPaused((bindings as { CREDENTIAL_CUTOVER_STATE?: string }).CREDENTIAL_CUTOVER_STATE);
   const auth = testAdapters.session ? null : createEmbeddedAuth(db, baseURL, undefined, createSessionAuthorityCheck(db, authoritySecret, authorityUrl));
   const session = testAdapters.session ? await testAdapters.session(request) : await resolveCompatibleMemberSession(request, {
     db, bindings, getBetterAuthSession: (incoming) => auth!.api.getSession({ headers: incoming.headers }),
   });
   if (!session) return { ok: false as const, status: 401, code: "UNAUTHENTICATED" };
   const userId = (session as { user?: { id?: string } }).user?.id;
-  let authority: Awaited<ReturnType<typeof requireCurrentPortalAuthority>> | { ok: boolean; response?: { lifecycleRevision: string; generation: number } } | null = null;
+  let authority: Awaited<ReturnType<typeof requireCurrentPortalAuthority>> | { ok: boolean; response?: { lifecycleRevision: string; generation: number; testerRunRequired?: boolean; testerRunActive?: boolean } } | null = null;
   if (testAdapters.authority) authority = await testAdapters.authority(db, String(userId ?? ""));
   else if (!testAdapters.session) authority = await requireCurrentPortalAuthority(db, String(userId ?? ""), authoritySecret, { endpointUrl: authorityUrl });
   if (authority && (!authority.ok || !authority.response)) return { ok: false as const, status: 401, code: "UNAUTHENTICATED" };
+  if (cutoverPaused && (!authority?.ok || !authority.response || !testerRunAuthorityAllowsCutover(authority.response, true))) {
+    return { ok: false as const, status: 401, code: "UNAUTHENTICATED" };
+  }
   const mapping = testAdapters.mapping ? await testAdapters.mapping(db, String(userId ?? "")) : await getActiveIdentityMapping(db, String(userId ?? ""));
   if (!mapping) return { ok: false as const, status: 401, code: "UNAUTHENTICATED" };
   const validation = options.validate ? options.validate(payload) : { ok: true as const, payload };

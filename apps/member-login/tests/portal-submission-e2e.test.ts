@@ -383,6 +383,45 @@ test("Part 3 authentication takes precedence over contract validation", async ()
   setPortalSubmissionTestAdapters({ session: sessionAdapter, mapping: mappingAdapter, authority: authorityAdapter, fetch: bridgeFetch });
 });
 
+test("paused Parts 2–4 require current C0 tester authority through the 24-hour boundary and on revocation", async () => {
+  let bridgeCalls = 0;
+  const issuedAt = Date.UTC(2026, 11, 22, 0, 0, 0);
+  const hour = 60 * 60 * 1000;
+  let now = issuedAt + 23 * hour;
+  let revoked = false;
+  setPortalSubmissionTestAdapters({
+    cutoverPaused: true,
+    session: sessionAdapter,
+    mapping: mappingAdapter,
+    authority: async (_db: D1Database, userId: string) => {
+      const identity = mapping.get(userId)!;
+      const current = lifecycleRecords.get(identity.fusionId)!;
+      return { ok: true, response: { lifecycleRevision: current.lifecycleRevision,
+        generation: current.authorizationGeneration, testerRunRequired: true,
+        testerRunActive: now < issuedAt + 24 * hour && !revoked } };
+    },
+    fetch: async () => { bridgeCalls += 1; return Response.json({ ok: false }, { status: 503 }); },
+  });
+  for (const [route, part] of [[post2, "2"], [post3, "3"], [post4, "4"]] as const) {
+    const active = await execute(route, part, `synthetic-active-${part}`, "x", "synthetic-user-a");
+    assert.notEqual(active.status, 401, `active 23-hour run must reach Part ${part} validation`);
+    const callsAfterActive = bridgeCalls;
+
+    now = issuedAt + 24 * hour;
+    const expired = await execute(route, part, `synthetic-expired-${part}`, "x", "synthetic-user-a");
+    assert.equal(expired.status, 401, `expired run must deny Part ${part} before validation`);
+    assert.equal(bridgeCalls, callsAfterActive, "expiry must block before the isolated bridge fixture");
+    now = issuedAt + 23 * hour;
+    revoked = true;
+    const denied = await execute(route, part, `synthetic-revoked-${part}`, "x", "synthetic-user-a");
+    assert.equal(denied.status, 401, `revoked run must deny Part ${part} before validation`);
+    assert.equal(bridgeCalls, callsAfterActive, "revocation must block before the isolated bridge fixture");
+    revoked = false;
+  }
+  assert.equal(bridgeCalls <= 3, true, "only the active synthetic requests may reach the non-mutating fixture");
+  setPortalSubmissionTestAdapters({ session: sessionAdapter, mapping: mappingAdapter, authority: authorityAdapter, fetch: bridgeFetch });
+});
+
 for (const [name, route, part] of [["Part 2", post2, "2"], ["Part 3", post3, "3"], ["Part 4", post4, "4"]] as const) {
   test(`${name} full chain, ownership and idempotency`, async () => {
     const user = part === "2" ? "synthetic-user-a" : part === "3" ? "synthetic-user-c" : "synthetic-user-d";
@@ -589,7 +628,7 @@ test("one synthetic identity completes Part 1, setup, login, and Parts 2–4 thr
           && run.boundWixMemberID === wixMemberId && run.boundContactID === contactId
           && Boolean(run.boundSubmissionID) && Boolean(run.boundEpisodeID)
           && Number.isFinite(issuedAt) && issuedAt <= now && Number.isFinite(activatedAt) && activatedAt <= now
-          && Number.isFinite(expiresAt) && expiresAt > now && expiresAt - issuedAt <= 60 * 60 * 1000
+          && Number.isFinite(expiresAt) && expiresAt > now && expiresAt - issuedAt <= 24 * 60 * 60 * 1000
           && !testerRevocations.has(`REVOKED:${run._id}`),
       };
     },
@@ -699,6 +738,7 @@ test("one synthetic identity completes Part 1, setup, login, and Parts 2–4 thr
     member: { _id: "synthetic-staff-member", loginEmail: "manager@example.test", emailVerified: true },
     applicantEmail: TESTER_RUN_ALLOWED_SYNTHETIC_EMAIL,
     syntheticApplicantConfirmed: true,
+    lifetimeMs: 24 * 60 * 60 * 1000,
     secret: fixedSecrets[TESTER_RUN_SIGNING_SECRET],
     adapters: testerAdapters,
   });
@@ -942,6 +982,7 @@ test("one synthetic identity completes Part 1, setup, login, and Parts 2–4 thr
     const cookieSession = await integratedAuth.api.getSession({ headers: new Headers({ cookie }) });
     assert.ok(cookieSession?.user?.id, "issued session cookie must resolve to the synthetic account");
     setPortalSubmissionTestAdapters({
+      cutoverPaused: true,
       session: async (request: Request) => integratedAuth.api.getSession({ headers: request.headers }),
       mapping: async (_db: unknown, id: string) => getActiveIdentityMapping(db as never, id),
       authority: async (_db: unknown, id: string) => requireCurrentPortalAuthority(db as never, id,
@@ -967,6 +1008,15 @@ test("one synthetic identity completes Part 1, setup, login, and Parts 2–4 thr
     const storedParts = ["2", "3", "4"].map((part) => [...table("EOIParts234SubmissionsImmutable").values()].find((row) => row.wixMemberID === identity.wixMemberID && row.eoiPart === part));
     assert.ok(storedParts.every(Boolean), "all three part submissions must persist for the Part 1 identity");
     assert.ok(storedParts.every((row) => row.episodeID === `episode-${submissionId}`));
+
+    const revocationID = `REVOKED:${issuedTesterRun.runID}`;
+    testerRevocations.set(revocationID, { _id: revocationID, runID: issuedTesterRun.runID });
+    const writesBeforeRevokedAttempt = table("EOIParts234SubmissionsImmutable").size;
+    const revokedAttempt = await postCookie(post3, "3", `revoked-${submissionId}`, "must-not-write");
+    assert.equal(revokedAttempt.status, 401, "revocation during the maintenance pause must deny portal authorization");
+    assert.equal(table("EOIParts234SubmissionsImmutable").size, writesBeforeRevokedAttempt,
+      "revoked tester authority must be rejected before a Parts 2–4 write");
+    testerRevocations.delete(revocationID);
 
     const userIdForStaleCheck = String(userRow.id);
     await db.prepare("UPDATE better_auth_identity_mapping SET c0_revision = '2' WHERE better_auth_user_id = ?1").bind(userIdForStaleCheck).run();
