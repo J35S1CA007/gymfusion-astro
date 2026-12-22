@@ -1990,13 +1990,15 @@
         }
       };
 
-      const part1SubmitEndpoint =
-        window.EOI_PART1_SUBMIT_URL ||
-        (window.location.protocol === "file:"
-          ? ""
-          : LOCAL_PREVIEW_HOSTS.includes(window.location.hostname)
-            ? "/api/preview/eoi-part1-submit"
-            : "https://www.gymfusion.com.au/_functions/eoi_part1_submit");
+      const isProductionEoiHost = ["eoi.gymfusion.com.au", "gymfusion-public-eoi.jess-forte-98.workers.dev"].includes(window.location.hostname);
+      const part1SubmitEndpoint = isProductionEoiHost
+        ? "/api/tester/part1-submit"
+        : window.EOI_PART1_SUBMIT_URL ||
+          (window.location.protocol === "file:"
+            ? ""
+            : LOCAL_PREVIEW_HOSTS.includes(window.location.hostname)
+              ? "/api/preview/eoi-part1-submit"
+              : "https://www.gymfusion.com.au/_functions/eoi_part1_submit");
       const isLocalTurnstileHost = () => LOCAL_PREVIEW_HOSTS.includes(window.location.hostname);
       const getUnder18TurnstileSiteKeyFromHost = () =>
         String(document.querySelector(".mobile-form-host")?.getAttribute("data-under18-turnstile-site-key") || "").trim();

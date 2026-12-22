@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Route production desktop and mobile Part 1 submissions through the same-origin restricted tester handoff, so the HttpOnly run session is validated by the Public EOI Worker and C0 maintenance authorization is applied before Wix receives the submission. Local preview overrides and the Under18 flow remain unchanged.
 - Accept the C0-signed restricted tester run for up to 24 hours in the Public EOI handoff and seal the browser cookie only until that run expiry. Activation-code expiry and single-use enforcement remain in Wix C0; Part 1 submission remains subject to live C0 authorization and denial clears the handoff cookie.
 - Restore the verified Public EOI Worker entrypoint, exact-origin activation/session/Part 1 proxy routes, and existing tester activation page assets; only `/api/tester/*` runs Worker-first and preview/Workers.dev exposure remains disabled.
 

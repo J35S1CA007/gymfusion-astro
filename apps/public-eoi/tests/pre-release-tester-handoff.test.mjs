@@ -25,7 +25,7 @@ const sign = async (value) => {
   return Buffer.from(await webcrypto.subtle.sign("HMAC", key, new TextEncoder().encode(value))).toString("hex");
 };
 
-function syntheticFetch({ runExpiresAt = NOW + DAY } = {}) {
+function syntheticFetch({ runExpiresAt = NOW + DAY, part1Status = 403, part1Response = {}, onPart1 = () => {} } = {}) {
   return async (input, init = {}) => {
     const url = new URL(String(input));
     if (url.pathname === C0_ACTIVATION_PATH) {
@@ -46,15 +46,18 @@ function syntheticFetch({ runExpiresAt = NOW + DAY } = {}) {
         "X-GF-Signature": await sign(canonical),
       } });
     }
-    if (url.pathname === "/_functions/eoi_part1_submit") return new Response("{}", { status: 403 });
+    if (url.pathname === "/_functions/eoi_part1_submit") {
+      onPart1(JSON.parse(String(init.body || "null")));
+      return Response.json(part1Response, { status: part1Status });
+    }
     throw new Error("Unexpected synthetic endpoint");
   };
 }
 
-async function activate(runExpiresAt = NOW + DAY) {
+async function activate(runExpiresAt = NOW + DAY, fetchOptions = {}) {
   let clock = NOW;
   const worker = createPublicEoiTesterWorker({ cryptoImpl: webcrypto, now: () => clock,
-    fetchImpl: syntheticFetch({ runExpiresAt }) });
+    fetchImpl: syntheticFetch({ runExpiresAt, ...fetchOptions }) });
   const request = new Request(`https://eoi.gymfusion.com.au${TESTER_ACTIVATE_PATH}`, {
     method: "POST", headers: { Origin: "https://eoi.gymfusion.com.au", "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json" },
     body: JSON.stringify({ activationCode: "b".repeat(43) }),
@@ -100,4 +103,27 @@ test("Public EOI fails closed above 24 hours and clears the handoff cookie when 
   }), env);
   assert.equal(denied.status, 403);
   assert.match(denied.headers.get("Set-Cookie"), /Max-Age=0/);
+});
+
+test("authenticated 24-hour handoff forwards one Part 1 request with the server-sealed tester claim", async () => {
+  let forwardedBody;
+  let forwardCount = 0;
+  const { worker, response } = await activate(NOW + DAY, {
+    part1Status: 200,
+    part1Response: { ok: true, status: "SUBMITTED", submissionId: "synthetic-submission-01" },
+    onPart1: (body) => { forwardedBody = body; forwardCount += 1; },
+  });
+  const cookie = response.headers.get("Set-Cookie").split(";", 1)[0];
+  const result = await worker(new Request(`https://eoi.gymfusion.com.au${TESTER_PART1_PROXY_PATH}`, {
+    method: "POST", headers: { Origin: "https://eoi.gymfusion.com.au", "Sec-Fetch-Site": "same-origin",
+      "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ applicant: { synthetic: true } }),
+  }), env);
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), { ok: true, status: "SUBMITTED", idempotent: false, submissionId: "synthetic-submission-01" });
+  assert.equal(forwardCount, 1);
+  assert.deepEqual(forwardedBody.applicant, { synthetic: true });
+  assert.equal(forwardedBody.testerRun.runID, "synthetic-run-01");
+  assert.match(forwardedBody.testerRun.token, /^[a-f0-9]{64}$/);
+  assert.match(result.headers.get("Set-Cookie"), /Max-Age=0/);
 });
