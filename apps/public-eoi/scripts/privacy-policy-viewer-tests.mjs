@@ -44,6 +44,8 @@ test('PDF asset is the verified original and served from a versioned same-origin
 test('reusable viewer provides accessible modal, controls, lazy PDF.js, and fallback', async () => {
   const component = await readAppFile('src/components/DocumentViewerModal.astro');
   assert.doesNotMatch(component, /Privacy Policy/, 'viewer content remains document-agnostic');
+  assert.match(component, /Version \{version\}\./);
+  assert.doesNotMatch(component, /PDF document viewer/);
   for (const required of [
     '<dialog', 'aria-labelledby=', 'aria-describedby=', 'aria-modal="true"',
     'data-page-previous', 'data-page-next', 'data-zoom-out', 'data-zoom-in',
@@ -62,6 +64,12 @@ test('reusable viewer provides accessible modal, controls, lazy PDF.js, and fall
     '--viewer-gradient: linear-gradient(111deg, #9d0aff 0%, #de0796 31%, #fd1d1d 68%, #fc9e19 100%)',
     'document-viewer__scroll:focus-visible',
     '@media (max-width: 360px)',
+    'const INITIAL_ZOOM = 0.85;',
+    'const MIN_ZOOM = 0.7;',
+    'const MAX_ZOOM = 2.4;',
+    'let zoom = INITIAL_ZOOM;',
+    'fitWidth?.addEventListener(\'click\', () => { zoom = 1;',
+    '.document-viewer::backdrop { background: rgba(12, 2, 17, 0.18); backdrop-filter: blur(6px); }',
   ]) assert.ok(component.includes(required), `viewer includes ${required}`);
   assert.ok(component.includes("import('pdfjs-dist/build/pdf.worker.min.mjs?url')"));
 });

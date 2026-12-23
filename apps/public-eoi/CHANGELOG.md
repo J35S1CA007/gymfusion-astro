@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Set the PDF viewer to open one zoom step below Fit Width, reveal the EOI viewport gradient through its backdrop, and simplify its subtitle to show only the version.
 - Refined the reusable Privacy Policy PDF viewer with the approved GYMFUSION purple/cyan palette, compact SVG controls, a gradient download action, responsive 44px+ hit targets, and a compact accessible page indicator while preserving PDF.js rendering and keyboard access.
 - Corrected the Part 1 EOI process hierarchy and added an accessible, reusable self-hosted PDF viewer for the versioned Privacy Policy document.
 - Route production desktop and mobile Part 1 submissions through the same-origin restricted tester handoff, so the HttpOnly run session is validated by the Public EOI Worker and C0 maintenance authorization is applied before Wix receives the submission. Local preview overrides and the Under18 flow remain unchanged.

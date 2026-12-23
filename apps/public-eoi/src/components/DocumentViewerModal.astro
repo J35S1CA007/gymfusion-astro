@@ -36,7 +36,7 @@ const describedById = `${instanceId}-document-description`;
     <header class="document-viewer__header">
       <div>
         <h2 id={`${instanceId}-document-title`}>{title}</h2>
-        <p id={describedById}>Version {version}. PDF document viewer.</p>
+        <p id={describedById}>Version {version}.</p>
       </div>
       <button class="document-viewer__button document-viewer__control document-viewer__close" type="button" data-viewer-close aria-label="Close document viewer">
         <span class="document-viewer__control-visual" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3 3 10 10M13 3 3 13" /></svg></span>
@@ -116,11 +116,14 @@ const describedById = `${instanceId}-document-description`;
     const fitWidth = dialog.querySelector<HTMLButtonElement>('[data-fit-width]');
     const closeButton = dialog.querySelector<HTMLButtonElement>('[data-viewer-close]');
     const iframe = document.querySelector<HTMLIFrameElement>('[data-eoi-embed]');
+    const INITIAL_ZOOM = 0.85;
+    const MIN_ZOOM = 0.7;
+    const MAX_ZOOM = 2.4;
     let pdf: PDFDocumentProxy | null = null;
     let pdfjs: typeof import('pdfjs-dist') | null = null;
     let pages: PageView[] = [];
     let currentPage = 1;
-    let zoom = 1;
+    let zoom = INITIAL_ZOOM;
     let loadPromise: Promise<void> | null = null;
     let returnFocus: HTMLElement | null = null;
     let scrollPosition = { x: 0, y: 0 };
@@ -141,8 +144,8 @@ const describedById = `${instanceId}-document-description`;
       }
       if (previous) previous.disabled = currentPage <= 1;
       if (next) next.disabled = currentPage >= pdf.numPages;
-      if (zoomOut) zoomOut.disabled = zoom <= 0.7;
-      if (zoomIn) zoomIn.disabled = zoom >= 2.4;
+      if (zoomOut) zoomOut.disabled = zoom <= MIN_ZOOM;
+      if (zoomIn) zoomIn.disabled = zoom >= MAX_ZOOM;
     };
 
     const renderPage = async (pageIndex: number) => {
@@ -303,8 +306,8 @@ const describedById = `${instanceId}-document-description`;
       pages[currentPage - 1]?.element.scrollIntoView({ block: 'start', behavior: 'smooth' });
       updateControls();
     });
-    zoomOut?.addEventListener('click', () => { zoom = Math.max(0.7, Math.round((zoom - 0.15) * 100) / 100); void rerenderPages(); });
-    zoomIn?.addEventListener('click', () => { zoom = Math.min(2.4, Math.round((zoom + 0.15) * 100) / 100); void rerenderPages(); });
+    zoomOut?.addEventListener('click', () => { zoom = Math.max(MIN_ZOOM, Math.round((zoom - 0.15) * 100) / 100); void rerenderPages(); });
+    zoomIn?.addEventListener('click', () => { zoom = Math.min(MAX_ZOOM, Math.round((zoom + 0.15) * 100) / 100); void rerenderPages(); });
     fitWidth?.addEventListener('click', () => { zoom = 1; void rerenderPages(); });
 
     const openViewer = async (trigger: HTMLElement | null) => {
@@ -361,7 +364,7 @@ const describedById = `${instanceId}-document-description`;
     overflow: hidden;
   }
 
-  .document-viewer::backdrop { background: rgba(12, 2, 17, 0.82); backdrop-filter: blur(4px); }
+  .document-viewer::backdrop { background: rgba(12, 2, 17, 0.18); backdrop-filter: blur(6px); }
   .document-viewer__surface { position: relative; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); height: 100%; min-height: 0; background: var(--viewer-bg); }
   .document-viewer__header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.8rem 1rem 0.75rem 1.2rem; border-bottom: 1px solid var(--viewer-border); background: var(--viewer-surface); }
   .document-viewer__header h2 { margin: 0; color: var(--viewer-cyan); font-size: clamp(1rem, 2.5vw, 1.3rem); font-weight: 750; line-height: 1.25; }
