@@ -3643,3 +3643,19 @@ body[data-a11y-contrast="high"] :is(
 .step-page[aria-label="Personal details"] .address-field-grid > .field {
   margin-top: 0 !important;
 }
+.eoi-process-policy-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.16em;
+}
+
+.eoi-process-policy-link:hover {
+  color: #67eef0;
+}
+
+.eoi-process-policy-link:focus-visible {
+  outline: 2px solid #67eef0;
+  outline-offset: 3px;
+  border-radius: 2px;
+}

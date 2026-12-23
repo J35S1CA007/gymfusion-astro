@@ -163,13 +163,16 @@
 <p>Upon submission of this form, you will receive an email inviting you to activate and set up your GYMFUSION Portal account.</p>
 <p><strong>Inside the Portal:</strong></p>
 <ul>
-<li>Access and complete Parts 2, 3 and 4, the remaining Expression of Interest forms.</li>
-<li>All remaining forms must be completed within <strong>14 days</strong> of submitting Part 1 (this form).</li>
+<li>Access and complete the remaining three Expression of Interest forms.</li>
+<li>All remaining forms must be completed within <strong>14 days</strong> of submitting Part 1 (this form).
+<ul>
+<li class="eoi-process-archive-warning"><p>If all required forms and/or supporting evidence are <strong>not received within this timeframe,</strong> your Expression of Interest and associated GYMFUSION Portal account will be securely archived pending lawful destruction in accordance with our <a class="eoi-process-policy-link" data-document-viewer-open="privacy-policy" href="/assets/documents/privacy-policy/v1.1/GYMFUSION_Privacy_Policy_V1.1.pdf" target="_blank" rel="noopener noreferrer">Privacy Policy</a>. <strong>A new Expression of Interest will need to be submitted to reapply.</strong></p></li>
+</ul>
+</li>
 <li>
                         The process is delivered in structured, manageable stages to reduce the need to complete a lengthy assessment in one sitting.
                         <ul>
 <li>If additional information is requested beyond Part 2, extra time will be provided to allow for the completion of additional forms and the gathering and/or uploading of supporting evidence.</li>
-<li><strong>If all required forms and/or supporting evidence are not received within this timeframe,</strong> your Expression of Interest and associated GYMFUSION Portal account will be securely archived pending lawful destruction in accordance with our Privacy Policy.<span class="line-break"><strong>A new Expression of Interest will need to be submitted to reapply.</strong></span></li>
 </ul>
 </li>
 <li>Manage your personal details, including email, mobile number, and address.</li>
@@ -899,4 +902,13 @@
 </div>
 </div>
 <script src="./desktop.js"></script>
+<script>
+document.addEventListener('click', (event) => {
+  const link = event.target instanceof Element ? event.target.closest('[data-document-viewer-open="privacy-policy"]') : null;
+  if (!link) return;
+  if (window.parent === window || window.parent.__GF_DOCUMENT_VIEWER_READY__ !== true) return;
+  event.preventDefault();
+  window.parent.postMessage({ type: 'gf-document-viewer:open', viewerId: 'privacy-policy' }, window.location.origin);
+});
+</script>
 </body></html>

@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import DocumentViewerModal from '../components/DocumentViewerModal.astro';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -222,6 +223,14 @@ const under18TurnstileSiteKey = String(import.meta.env.PUBLIC_UNDER18_TURNSTILE_
       </div>
     </footer>
   </main>
+<DocumentViewerModal
+  title="GYMFUSION Privacy Policy"
+  src="/assets/documents/privacy-policy/v1.1/GYMFUSION_Privacy_Policy_V1.1.pdf"
+  version="1.1"
+  downloadFilename="GYMFUSION_Privacy_Policy_V1.1.pdf"
+  instanceId="privacy-policy"
+  triggerSelector='[data-document-viewer-open="privacy-policy"]'
+/>
 </Layout>
 
 <script>

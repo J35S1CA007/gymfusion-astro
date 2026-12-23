@@ -11,13 +11,15 @@
     "check": "astro check",
     "test:part1-submit": "node --test tests/part1-submission.test.mjs",
     "test:tester-handoff": "node --test tests/pre-release-tester-handoff.test.mjs",
+    "test:privacy-policy-viewer": "node --test scripts/privacy-policy-viewer-tests.mjs",
     "test:accessibility": "node scripts/accessibility-tools-tests.mjs",
     "test:phase2": "node scripts/eoi-astro-phase2-tests.mjs",
     "preview": "astro preview",
     "astro": "astro"
   },
   "dependencies": {
-    "astro": "^7.2.4"
+    "astro": "^7.2.4",
+    "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.10",
