@@ -51,6 +51,17 @@ test('reusable viewer provides accessible modal, controls, lazy PDF.js, and fall
     'data-viewer-error', 'import(\'pdfjs-dist\')',
     'prefers-reduced-motion: reduce', 'dialog.showModal()',
     "dialog.addEventListener('cancel'", 'returnFocus.focus',
+    'data-viewer-scroll tabindex="0"', 'role="group" aria-label="PDF controls"',
+    'document-viewer__control-visual', 'aria-label="Page indicator"',
+    'pageStatus.setAttribute(\'aria-label\', `Page ${currentPage} of ${pdf.numPages}`)',
+    'document-viewer__download', 'document-viewer__ghost',
+    'title="Open PDF in a new tab"',
+    'width: 34px; height: 34px', 'width: 40px; height: 40px',
+    'width: 44px; min-width: 44px; height: 44px',
+    'width: 48px; min-width: 48px; height: 48px; min-height: 48px',
+    '--viewer-gradient: linear-gradient(111deg, #9d0aff 0%, #de0796 31%, #fd1d1d 68%, #fc9e19 100%)',
+    'document-viewer__scroll:focus-visible',
+    '@media (max-width: 360px)',
   ]) assert.ok(component.includes(required), `viewer includes ${required}`);
   assert.ok(component.includes("import('pdfjs-dist/build/pdf.worker.min.mjs?url')"));
 });
